@@ -463,6 +463,8 @@ def cmd_state(args):
     if new == "running":
         state["runningSince"] = int(time.time())
         mark_mods_running()
+    elif new in ("restarting", "crashed") and "(mods are on" in state["message"]:
+        mark_mods_crashed(state["message"])
     write_json(STATE_FILE, state)
 
 
@@ -571,7 +573,9 @@ def link_mods(notes):
         if os.path.isdir(MODS_LINK) and not os.path.islink(MODS_LINK):
             for f in os.listdir(MODS_LINK):
                 target = os.path.join(MODS_DATA, f)
-                if os.path.lexists(target) or os.path.lexists(target + ".disabled"):
+                # The same mod whether it is on or off, on either side.
+                mod = target[:-len(".disabled")] if f.lower().endswith(".disabled") else target
+                if os.path.lexists(mod) or os.path.lexists(mod + ".disabled"):
                     # Kept beside, under a name that is neither mounted nor listed.
                     shutil.move(os.path.join(MODS_LINK, f), target + ".local.bak")
                     notes.append(f"Paks/mods: {f} was already on the data volume; this node's copy is kept as {f}.local.bak")
@@ -582,10 +586,24 @@ def link_mods(notes):
 
 def write_mods_report(phase):
     """What this start mounts, for the panel: it compares the folder with it to say what still needs a restart."""
-    mods = active_mods()
+    mods = {}
+    for m in active_mods():
+        try:
+            mods[m] = {"state": "active", "size": os.path.getsize(os.path.join(MODS_DATA, m))}
+        except OSError:
+            mods[m] = {"state": "active"}
+    previous = read_json(MODS_REPORT, {})
+    mode = "on" if mods else "off"
+    # A crash with the same mods stays on screen until a start gets all the way up.
+    if mods and isinstance(previous, dict) and previous.get("mode") == "safe" and previous.get("mods") == mods:
+        mode = "safe"
+    save_mods_report({"schema": 1, "phase": phase, "mode": mode, "mods": mods, "message": previous.get("message", "") if mode == "safe" else ""})
+
+
+def save_mods_report(report):
+    report["updatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     try:
-        write_json(MODS_REPORT, {"schema": 1, "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "phase": phase,
-                                 "mode": "on" if mods else "off", "mods": {m: {"state": "active"} for m in mods}})
+        write_json(MODS_REPORT, report)
     except OSError:
         pass
 
@@ -593,12 +611,15 @@ def write_mods_report(phase):
 def mark_mods_running():
     report = read_json(MODS_REPORT)
     if isinstance(report, dict):
-        report["phase"] = "running"
-        report["updatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        try:
-            write_json(MODS_REPORT, report)
-        except OSError:
-            pass
+        report.update(phase="running", mode="on" if report.get("mods") else "off", message="")
+        save_mods_report(report)
+
+
+def mark_mods_crashed(message):
+    report = read_json(MODS_REPORT)
+    if isinstance(report, dict) and report.get("mods"):
+        report.update(phase="crashed", mode="safe", message=message)
+        save_mods_report(report)
 
 
 def active_mods():

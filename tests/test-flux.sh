@@ -133,10 +133,20 @@ ic apply >/dev/null
 check "a local copy never replaces the synced mod" "synced" "$(cat "${data}/Mods/Same.pak")"
 check "nor turns an off mod back on" "1" "$(ic mods-on)"
 check "and is kept" "local" "$(cat "${data}/Mods/Off.pak.local.bak")"
+: >"${data}/Mods/On.pak"; rm -f "${paks}/mods"; mkdir -p "${paks}/mods"; : >"${paks}/mods/On.pak.disabled"
+ic apply >/dev/null
+check "a local off copy does not double a synced mod" "no" "$(test -e "${data}/Mods/On.pak.disabled" && echo yes || echo no)"
+rm -f "${data}/Mods/On.pak" "${data}"/Mods/On.pak.disabled.local.bak; ic apply >/dev/null
 report() { python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d["mode"],d["phase"],",".join(sorted(d["mods"])))' "${data}/flux/mods-status.json"; }
 check "the start reports the mods it mounts" "on starting Same.pak" "$(report)"
 ic state running
 check "and then that it is up" "on running Same.pak" "$(report)"
+ic state restarting "the server ended on its own (exit 1) (mods are on; x)"
+check "a crash with mods on is reported" "safe crashed Same.pak" "$(report)"
+ic apply >/dev/null
+check "and stays reported while it tries again" "safe starting Same.pak" "$(report)"
+ic state running
+check "until a start gets up" "on running Same.pak" "$(report)"
 rm -f "${data}"/Mods/*; rm -f "${paks}/mods"; : >"${paks}/mods"
 check "a file in the way of the mods folder does not stop the start" "0" "$(status ic apply)"
 rm -f "${paks}/mods"; ic apply >/dev/null; ic state stopped
