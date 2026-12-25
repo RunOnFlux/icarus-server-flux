@@ -76,6 +76,9 @@ is a link to it, so the game mounts them and they follow the server to another n
 `.pak` (`<name>.pak.disabled`) is off. A change applies at the next restart. Mods are not in the image's backups
 (they are downloads, not world data). Icarus Mod Manager files (`.EXMOD`, `.EXMODZ`) are not paks and are not read.
 Players generally need the same mod in their own game. A game update can break a mod.
+What a start mounts is written to `flux/mods-status.json` (schema 1: `phase` `starting` then `running`), so the panel
+can say what still needs a restart. Files found in a real `Paks/mods` folder (put there by hand before 1.1.0) are moved
+onto the volume; one that would replace a synced mod is kept as `<name>.local.bak`.
 
 ## Prospects
 

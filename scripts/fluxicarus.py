@@ -71,6 +71,7 @@ LISTS_DATA = os.path.join(DATA_DIR, "Lists")
 # folder on the data volume (synced, and reachable by the panel). A file that does not end in .pak (the
 # panel's "off" is <name>.pak.disabled) is never mounted.
 MODS_DATA = os.path.join(DATA_DIR, "Mods")
+MODS_REPORT = os.path.join(os.environ.get("FLUX_STATE_DIR", os.path.join(DATA_DIR, "flux")), "mods-status.json")
 MODS_LINK = os.environ.get("FLUX_MODS_LINK", os.path.join(SERVER_DIR, "Icarus", "Content", "Paks", "mods"))
 # name -> file the game reads at start, in Saved/ (measured with Wine's file trace)
 LISTS = {"admins": "AdminWhitelist.txt", "banned": "PlayerBanList.txt"}
@@ -461,6 +462,7 @@ def cmd_state(args):
     state["since"] = int(time.time())
     if new == "running":
         state["runningSince"] = int(time.time())
+        mark_mods_running()
     write_json(STATE_FILE, state)
 
 
@@ -560,6 +562,45 @@ def link_dir(link, target, notes, label):
     os.symlink(target, link)
 
 
+def link_mods(notes):
+    """Paks/mods -> Mods on the data volume. A real folder there was filled by hand on this node: its
+    files move onto the volume, but never over a synced one and never turning a mod that is off back on.
+    Mods must not stop the server from starting, so a problem here is only a warning."""
+    try:
+        os.makedirs(MODS_DATA, exist_ok=True)
+        if os.path.isdir(MODS_LINK) and not os.path.islink(MODS_LINK):
+            for f in os.listdir(MODS_LINK):
+                target = os.path.join(MODS_DATA, f)
+                if os.path.lexists(target) or os.path.lexists(target + ".disabled"):
+                    # Kept beside, under a name that is neither mounted nor listed.
+                    shutil.move(os.path.join(MODS_LINK, f), target + ".local.bak")
+                    notes.append(f"Paks/mods: {f} was already on the data volume; this node's copy is kept as {f}.local.bak")
+        link_dir(MODS_LINK, MODS_DATA, notes, "Paks/mods")
+    except (OSError, shutil.Error) as e:
+        notes.append(f"WARN mods are not available: {e}")
+
+
+def write_mods_report(phase):
+    """What this start mounts, for the panel: it compares the folder with it to say what still needs a restart."""
+    mods = active_mods()
+    try:
+        write_json(MODS_REPORT, {"schema": 1, "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "phase": phase,
+                                 "mode": "on" if mods else "off", "mods": {m: {"state": "active"} for m in mods}})
+    except OSError:
+        pass
+
+
+def mark_mods_running():
+    report = read_json(MODS_REPORT)
+    if isinstance(report, dict):
+        report["phase"] = "running"
+        report["updatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        try:
+            write_json(MODS_REPORT, report)
+        except OSError:
+            pass
+
+
 def active_mods():
     """The .pak files the next start of the game mounts (subfolders included, as the game does)."""
     found = []
@@ -644,7 +685,7 @@ def cmd_apply(_args):
     link_dir(CONFIG_LINK, CONFIG_DATA, notes, "Config")
     link_dir(PLAYER_LINK, PLAYER_DATA, notes, "PlayerData")
     os.makedirs(PROSPECTS, exist_ok=True)
-    link_dir(MODS_LINK, MODS_DATA, notes, "Paks/mods")
+    link_mods(notes)
     mods = active_mods()
     if mods:
         notes.append(f"{len(mods)} mod(s) on: {', '.join(mods)}")
@@ -664,6 +705,7 @@ def cmd_apply(_args):
     set_ini_values(changes, allow_managed=True)
     notes.append(f"prospect: {target} ({why})" if target else "prospect: none yet, the server starts in its lobby (join it to start one)")
     notes.append(f"{ini_value('MaxPlayers')} slots, game port {ports[0]} (UDP), query port {ports[1]} (UDP)")
+    write_mods_report("starting")
     for line in notes:
         print(f"# {line}")
     state = load_state()

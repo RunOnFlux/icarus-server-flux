@@ -127,6 +127,19 @@ ic apply >/dev/null
 check "a mods folder made by hand is moved onto the data volume" "hand" "$(cat "${data}/Mods/ByHand.pak")"
 check "and linked" "${data}/Mods" "$(readlink "${paks}/mods")"
 rm -f "${data}"/Mods/* "${data}"/Mods/.hidden.pak
+rm -f "${paks}/mods"; mkdir -p "${paks}/mods"
+echo synced >"${data}/Mods/Same.pak"; : >"${data}/Mods/Off.pak.disabled"; echo local >"${paks}/mods/Same.pak"; echo local >"${paks}/mods/Off.pak"
+ic apply >/dev/null
+check "a local copy never replaces the synced mod" "synced" "$(cat "${data}/Mods/Same.pak")"
+check "nor turns an off mod back on" "1" "$(ic mods-on)"
+check "and is kept" "local" "$(cat "${data}/Mods/Off.pak.local.bak")"
+report() { python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d["mode"],d["phase"],",".join(sorted(d["mods"])))' "${data}/flux/mods-status.json"; }
+check "the start reports the mods it mounts" "on starting Same.pak" "$(report)"
+ic state running
+check "and then that it is up" "on running Same.pak" "$(report)"
+rm -f "${data}"/Mods/*; rm -f "${paks}/mods"; : >"${paks}/mods"
+check "a file in the way of the mods folder does not stop the start" "0" "$(status ic apply)"
+rm -f "${paks}/mods"; ic apply >/dev/null; ic state stopped
 check "the default launch line" "-log -nullrhi -Port=17777 -QueryPort=27015 -SteamServerName=Icarus Server -MaxPlayers=8" "$(ic args | tr '\n' ' ' | sed 's/ $//')"
 check "the state records the ports" "17777 27015" "$(jget gamePort <"${data}/flux/state.json") $(jget queryPort <"${data}/flux/state.json")"
 check "with no prospect the server starts in its lobby (LoadProspect empty)" "" "$(inival LoadProspect)"

@@ -57,6 +57,8 @@ ic() { python3 /opt/flux/fluxicarus.py "$@"; }
 
 rm -f "${FLUX_RESTART_MARKER}"
 mkdir -p "${s}" "${FLUX_STATE_DIR}" "${FLUX_GAME_LOG_DIR}"
+# There from the first seconds, so the panel's Mods tab works while the game is still downloading.
+mkdir -p "${FLUX_DATA_DIR}/Mods" 2>/dev/null || true
 # An older image kept flux.log on the synced data volume: move it here, once.
 flux_log_migrate "${FLUX_STATE_DIR}/flux.log"
 flux_banner "Icarus"
@@ -452,6 +454,7 @@ while true; do
   rc=$?
 
   reason=""
+  with_mods=""
   if [ -f "${FLUX_RESTART_MARKER}" ]; then
     reason="$(head -1 "${FLUX_RESTART_MARKER}" 2>/dev/null)"
   fi
@@ -469,6 +472,7 @@ while true; do
   if flux_restart_counts "${reason}"; then
     mods="$(ic mods-on 2>/dev/null)"
     if [ "${mods:-0}" -gt 0 ] 2>/dev/null; then
+      with_mods=" (mods are on; if it keeps happening, turn them off in the Mods tab)"
       flux_log "WARN ${mods} mod(s) are on: a mod made for another game version can stop the server. If it keeps stopping, turn mods off in the Mods tab (or rename the files in the Mods folder to end in .disabled)"
     fi
     now="$(date -u +%s)"
@@ -476,12 +480,12 @@ while true; do
     restart_history+=("${now}")
     if [ "${#restart_history[@]}" -gt "${FLUX_RESTART_MAX_ATTEMPTS}" ]; then
       flux_log "${reason}: ${#restart_history[@]} restarts within ${FLUX_RESTART_WINDOW}s, so restarting it here is not working. Ending the container so the platform can rebuild or move it (42)."
-      ic state crashed "The server keeps stopping: ${reason}"
+      ic state crashed "The server keeps stopping: ${reason}${with_mods}"
       exit 42
     fi
   fi
 
-  ic state restarting "${reason}"
+  ic state restarting "${reason}${with_mods}"
   flux_log "${reason}: restarting the server in place in ${FLUX_RESTART_BACKOFF}s"
   sleep "${FLUX_RESTART_BACKOFF}" &
   wait $!
