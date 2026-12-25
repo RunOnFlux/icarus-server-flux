@@ -467,6 +467,10 @@ while true; do
   [ -z "${reason}" ] && reason="the server ended on its own (exit ${rc})"
 
   if flux_restart_counts "${reason}"; then
+    mods="$(ic mods-on 2>/dev/null)"
+    if [ "${mods:-0}" -gt 0 ] 2>/dev/null; then
+      flux_log "WARN ${mods} mod(s) are on: a mod made for another game version can stop the server. If it keeps stopping, turn mods off in the Mods tab (or rename the files in the Mods folder to end in .disabled)"
+    fi
     now="$(date -u +%s)"
     read -r -a restart_history <<<"$(flux_restarts_in_window "${now}" "${FLUX_RESTART_WINDOW}" "${restart_history[@]}")"
     restart_history+=("${now}")

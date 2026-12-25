@@ -115,6 +115,18 @@ check "and makes the settings file from the shipped defaults" "Icarus Server" "$
 check "with the game's own section" "1" "$(grep -c '^\[/Script/Icarus.DedicatedServerSettings\]' "${ini}")"
 check "the admin list is linked" "${data}/Lists/AdminWhitelist.txt" "$(readlink "${saved}/AdminWhitelist.txt")"
 check "and the ban list" "${data}/Lists/PlayerBanList.txt" "$(readlink "${saved}/PlayerBanList.txt")"
+paks="${server}/Icarus/Content/Paks"
+check "the mods folder is linked to the data volume" "${data}/Mods" "$(readlink "${paks}/mods")"
+check "no mods, none on" "0" "$(ic mods-on)"
+: >"${data}/Mods/B.pak"; : >"${data}/Mods/a.PAK"; : >"${data}/Mods/Off.pak.disabled"; : >"${data}/Mods/.hidden.pak"
+check "only .pak files are on" "2" "$(ic mods-on)"
+check "the status names them" "a.PAK,B.pak" "$(ic status | python3 -c 'import json,sys;print(",".join(json.load(sys.stdin)["mods"]))')"
+check "and the start-up says so" "1" "$(ic apply | grep -c '2 mod(s) on: a.PAK, B.pak')"
+rm -f "${paks}/mods"; mkdir -p "${paks}/mods"; echo hand >"${paks}/mods/ByHand.pak"
+ic apply >/dev/null
+check "a mods folder made by hand is moved onto the data volume" "hand" "$(cat "${data}/Mods/ByHand.pak")"
+check "and linked" "${data}/Mods" "$(readlink "${paks}/mods")"
+rm -f "${data}"/Mods/* "${data}"/Mods/.hidden.pak
 check "the default launch line" "-log -nullrhi -Port=17777 -QueryPort=27015 -SteamServerName=Icarus Server -MaxPlayers=8" "$(ic args | tr '\n' ' ' | sed 's/ $//')"
 check "the state records the ports" "17777 27015" "$(jget gamePort <"${data}/flux/state.json") $(jget queryPort <"${data}/flux/state.json")"
 check "with no prospect the server starts in its lobby (LoadProspect empty)" "" "$(inival LoadProspect)"

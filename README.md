@@ -26,7 +26,7 @@ third-party Icarus images were only read for reference.
 | Path | What | Flux mount |
 |---|---|---|
 | `/mnt/icarus/server` | game install (10.5 GB), Wine prefix (`flux-wine`), the game's logs, `flux-logs/` (our supervisor log, 5 MB then one `.1`, and the console copy) | `ml:` (local, never synced) |
-| `/mnt/icarus/data` | `Config/WindowsServer/` (the settings), `PlayerData/DedicatedServer/` (`Prospects/*.json`, `Accolades.json`), `Lists/` (admins, bans), `flux/` (state, backups, uploads) | `g:` primary |
+| `/mnt/icarus/data` | `Config/WindowsServer/` (the settings), `PlayerData/DedicatedServer/` (`Prospects/*.json`, `Accolades.json`), `Lists/` (admins, bans), `flux/` (state, backups, uploads), `Mods/` (pak mods) | `g:` primary |
 
 At every start `<install>/Icarus/Saved/Config/WindowsServer` and `.../PlayerData/DedicatedServer` are made symlinks
 to the data volume, and `Saved/AdminWhitelist.txt` / `Saved/PlayerBanList.txt` (the paths the game reads, found with
@@ -69,6 +69,14 @@ empty `AdminPassword` lets `/AdminLogin` give anyone admin: the hub's deployment
 are validated by the type of the game's own file (bool, int, float, text; `MaxPlayers` 1-8; `GameSaveFrequency` 1-1440
 minutes; the shutdown timers -1 or 0-604800 s) and refused as a whole if one is wrong. Run `flux-icarus` for the list.
 
+## Mods
+
+`.pak` mods go in `/mnt/icarus/data/Mods` (`appdata/Mods` in the panel). At every start `<install>/Icarus/Content/Paks/mods`
+is a link to it, so the game mounts them and they follow the server to another node. A file that does not end in
+`.pak` (`<name>.pak.disabled`) is off. A change applies at the next restart. Mods are not in the image's backups
+(they are downloads, not world data). Icarus Mod Manager files (`.EXMOD`, `.EXMODZ`) are not paks and are not read.
+Players generally need the same mod in their own game. A game update can break a mod.
+
 ## Prospects
 
 A prospect is `Saved/PlayerData/DedicatedServer/Prospects/<ProspectID>.json`: `ProspectInfo` first (id, mission
@@ -106,6 +114,7 @@ puts the newest backup's copy back.
 - 1.0.2: an update that Steam answers with `state is 0x6 after update job` (the installed build's manifests are gone after a redeploy, and Steam does not serve old manifests to an anonymous login) is redone once as a new install over the top instead of starting the old build; SteamCMD's depotcache is kept on the install volume.
 - 1.0.3: the 0x6 fallback matches `state is 0x6` exactly (not 0x602 and the like); a stop during the fresh install, or a fresh install that fails, puts the old build's record back.
 - 1.0.4: the daily restart no longer repeats an hour later (or skips a day) on the night the clocks change, and a time the clocks skip (02:30 going forward) is taken an hour later instead of switching the restart off; a stop during the Steam download ends as `stopped` at once, not as a crash (exit 42).
+- 1.1.0: pak mods, in `Mods/` on the data volume, mounted through `Icarus/Content/Paks/mods`; `status` lists them.
 
 ## Measured
 

@@ -27,6 +27,7 @@
     fluxicarus.py do-restore        apply a pending restore (the supervisor, before a start)
     fluxicarus.py note <key> [value]    a field of flux/state.json (nextRestart, updateWaiting)
     fluxicarus.py update-target <b> / update-check / update-skip <b>   game-update bookkeeping
+    fluxicarus.py mods-on           the number of .pak mods the next start mounts
     fluxicarus.py players-online    the number of players in the session, or nothing when not known
 
 THE SAVES ARE JSON FILES, one per prospect (Saved/PlayerData/DedicatedServer/Prospects/<ProspectID>.json),
@@ -66,6 +67,11 @@ PLAYER_DATA = os.path.join(DATA_DIR, "PlayerData", "DedicatedServer")
 PLAYER_LINK = os.path.join(GAME_SAVED, "PlayerData", "DedicatedServer")
 PROSPECTS = os.path.join(PLAYER_DATA, "Prospects")
 LISTS_DATA = os.path.join(DATA_DIR, "Lists")
+# Pak mods: the game mounts every .pak under Content/Paks at start, so Content/Paks/mods is a link to a
+# folder on the data volume (synced, and reachable by the panel). A file that does not end in .pak (the
+# panel's "off" is <name>.pak.disabled) is never mounted.
+MODS_DATA = os.path.join(DATA_DIR, "Mods")
+MODS_LINK = os.environ.get("FLUX_MODS_LINK", os.path.join(SERVER_DIR, "Icarus", "Content", "Paks", "mods"))
 # name -> file the game reads at start, in Saved/ (measured with Wine's file trace)
 LISTS = {"admins": "AdminWhitelist.txt", "banned": "PlayerBanList.txt"}
 GAME_LOG = os.path.join(GAME_SAVED, "Logs", "Icarus.log")
@@ -554,6 +560,20 @@ def link_dir(link, target, notes, label):
     os.symlink(target, link)
 
 
+def active_mods():
+    """The .pak files the next start of the game mounts (subfolders included, as the game does)."""
+    found = []
+    for folder, _dirs, files in os.walk(MODS_DATA):
+        found += [os.path.relpath(os.path.join(folder, f), MODS_DATA) for f in files
+                  if f.lower().endswith(".pak") and not f.startswith(".")]
+    return sorted(found, key=str.lower)
+
+
+def cmd_mods_on(_args):
+    """For the supervisor: how many mods are on."""
+    print(len(active_mods()))
+
+
 def prune_game_files(notes):
     """The game starts a new Icarus.log at every start and renames the old one (Icarus-backup-<time>.log);
     it deletes none. Kept: the newest FLUX_GAME_LOG_FILES (5) and none older than FLUX_GAME_LOG_DAYS (14)."""
@@ -624,6 +644,10 @@ def cmd_apply(_args):
     link_dir(CONFIG_LINK, CONFIG_DATA, notes, "Config")
     link_dir(PLAYER_LINK, PLAYER_DATA, notes, "PlayerData")
     os.makedirs(PROSPECTS, exist_ok=True)
+    link_dir(MODS_LINK, MODS_DATA, notes, "Paks/mods")
+    mods = active_mods()
+    if mods:
+        notes.append(f"{len(mods)} mod(s) on: {', '.join(mods)}")
     ports = env_ports(notes)
     if ports is None:
         for line in notes:
@@ -1268,6 +1292,7 @@ def cmd_status(_args):
         "lastBackup": (list_backups() or [{}])[0].get("time"),
         "saveFrequency": float(ini_value("GameSaveFrequency", "0") or 0),
         "prospectCount": len(prospect_files()),
+        "mods": active_mods(),
     }
     out(result)
 
@@ -1342,7 +1367,7 @@ COMMANDS = {
     "prospect-import": cmd_prospect_import, "prospect-guard": cmd_prospect_guard,
     "backups": cmd_backups, "backup": cmd_backup, "restore": cmd_restore, "do-restore": cmd_do_restore,
     "a2s": cmd_a2s, "serving": cmd_serving, "update-target": cmd_update_target, "update-check": cmd_update_check, "update-skip": cmd_update_skip,
-    "ready": cmd_ready,
+    "ready": cmd_ready, "mods-on": cmd_mods_on,
 }
 
 
